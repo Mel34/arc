@@ -1,3 +1,4 @@
+use crate::commander_ui::keys;
 use crate::theme::*;
 use ratatui::{
     layout::Alignment,
@@ -165,15 +166,15 @@ pub fn draw_help_dialog(f: &mut Frame) {
         ("Home / End", "Jump to top / bottom of list"),
         ("PgUp / PgDn", "Scroll list / scroll PKGBUILD preview"),
         ("Space / Ins", "Tag / multi-select packages ([✔])"),
-        ("F1", "Show this Help dialog"),
-        ("F2", "Rebuild selected package (cleanbuild)"),
-        ("F3", "Quick View PKGBUILD in opposite pane"),
-        ("F4", "Lock / Unlock package version (ignore updates)"),
-        ("F5", "Update All (Left) / Build&Repo (Right)"),
-        ("F6", "Check upstream AUR updates"),
-        ("F7", "Clean old package versions from cache"),
-        ("F8", "Delete from repository & disk (aurdel)"),
-        ("F10", "Quit ARC"),
+        (keys::label(keys::HELP), "Show this Help dialog"),
+        (keys::label(keys::ACTION), "Rebuild (Left) / Build & Repo (Right)"),
+        (keys::label(keys::VIEW), "Quick View PKGBUILD in opposite pane"),
+        (keys::label(keys::LOCK), "Lock / Unlock package version (ignore updates)"),
+        (keys::label(keys::UPGRADE), "Review all AUR updates (either pane)"),
+        (keys::label(keys::REFRESH), "Check upstream AUR updates"),
+        (keys::label(keys::MAINTENANCE), "Clean old package versions from cache"),
+        (keys::label(keys::REMOVE_OR_ABORT), "Delete from repository & disk (aurdel)"),
+        (keys::label(keys::QUIT), "Quit ARC"),
     ];
 
     let mut lines = vec![Line::from("")];

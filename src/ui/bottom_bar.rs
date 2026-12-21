@@ -1,3 +1,4 @@
+use crate::commander_ui::keys;
 use crate::app::{ActivePane, App};
 use ratatui::{layout::Rect, Frame};
 
@@ -19,23 +20,26 @@ pub fn draw_bottom_bar(f: &mut Frame, area: Rect, app: &App) {
             let lock_label = if is_locked { "Unlock" } else { "Lock" };
 
             vec![
-                ("F1", "Help"),
+                (keys::label(keys::HELP), "Help"),
                 ("Enter", enter_label),
-                ("F2", "Rebuild"),
-                ("F3", "QuickView"),
-                ("F4", lock_label),
-                ("F5", "UpdAll"),
-                ("F6", "CheckUpd"),
-                ("F7", "CleanCache"),
-                ("F8", "DelRepo"),
-                ("F10", "Quit"),
+                (keys::label(keys::ACTION), "Rebuild"),
+                (keys::label(keys::VIEW), "QuickView"),
+                (keys::label(keys::LOCK), lock_label),
+                (keys::label(keys::UPGRADE), "UpdAll"),
+                (keys::label(keys::REFRESH), "CheckUpd"),
+                (keys::label(keys::MAINTENANCE), "CleanCache"),
+                (keys::label(keys::REMOVE_OR_ABORT), "DelRepo"),
+                (keys::label(keys::QUIT), "Quit"),
             ]
         }
         ActivePane::Right => vec![
-            ("F1", "Help"),
+            (keys::label(keys::HELP), "Help"),
             ("Enter", "Build&Repo"),
-            ("F3", "QuickView"),
-            ("F10", "Quit"),
+            (keys::label(keys::ACTION), "Build&Repo"),
+            (keys::label(keys::VIEW), "QuickView"),
+            (keys::label(keys::UPGRADE), "UpdAll"),
+            (keys::label(keys::REFRESH), "CheckUpd"),
+            (keys::label(keys::QUIT), "Quit"),
         ],
     };
 

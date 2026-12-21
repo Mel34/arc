@@ -1,3 +1,4 @@
+use crate::commander_ui::keys;
 mod commander_ui;
 mod app;
 mod aur;
@@ -384,10 +385,10 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(1) => {
+                    KeyCode::F(keys::HELP) => {
                         app.modal = Some(Modal::Help);
                     }
-                    KeyCode::F(2) => {
+                    KeyCode::F(keys::ACTION) => {
                         if app.active_pane == ActivePane::Left {
                             if let Some(pkg) = app.filtered_local_pkgs().get(app.local_cursor) {
                                 let name = pkg.name.clone();
@@ -395,21 +396,6 @@ fn main() -> Result<()> {
                                     app.modal = Some(Modal::Message(format!("Rebuild Failed: {e}")));
                                 }
                             }
-                        }
-                    }
-                    KeyCode::F(3) => {
-                        app.toggle_quick_view();
-                    }
-                    KeyCode::F(4) => {
-                        if app.active_pane == ActivePane::Left {
-                            if let Err(e) = app.toggle_lock_current() {
-                                app.modal = Some(Modal::Message(format!("Lock Error: {e}")));
-                            }
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        if app.active_pane == ActivePane::Left {
-                            app.prompt_update_all();
                         } else if app.active_pane == ActivePane::Right {
                             if let Some(pkg) = app.aur_results.get(app.aur_cursor) {
                                 let name = pkg.name.clone();
@@ -419,15 +405,28 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(6) => {
+                    KeyCode::F(keys::VIEW) => {
+                        app.toggle_quick_view();
+                    }
+                    KeyCode::F(keys::LOCK) => {
+                        if app.active_pane == ActivePane::Left {
+                            if let Err(e) = app.toggle_lock_current() {
+                                app.modal = Some(Modal::Message(format!("Lock Error: {e}")));
+                            }
+                        }
+                    }
+                    KeyCode::F(keys::UPGRADE) => {
+                        app.prompt_update_all();
+                    }
+                    KeyCode::F(keys::REFRESH) => {
                         app.check_aur_updates();
                     }
-                    KeyCode::F(7) => {
+                    KeyCode::F(keys::MAINTENANCE) => {
                         if app.active_pane == ActivePane::Left {
                             app.prompt_clean_cache();
                         }
                     }
-                    KeyCode::F(8) => {
+                    KeyCode::F(keys::REMOVE_OR_ABORT) => {
                         if app.active_pane == ActivePane::Left {
                             let targets: Vec<String> = if !app.local_tagged.is_empty() {
                                 app.local_tagged.iter().cloned().collect()
@@ -474,7 +473,7 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(10) => {
+                    KeyCode::F(keys::QUIT) => {
                         app.should_quit = true;
                     }
                     KeyCode::Char(c) if c.is_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | '@') => {
