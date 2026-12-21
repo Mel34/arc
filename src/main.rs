@@ -1,3 +1,5 @@
+use crate::commander_ui::keys;
+mod commander_ui;
 mod app;
 mod aur;
 mod builder;
@@ -79,6 +81,20 @@ fn main() -> Result<()> {
                 if let Some(mut modal) = app.modal.take() {
                     match modal {
                         Modal::Confirm(ref mut diag) => match key.code {
+                            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                                if matches!(&diag.action, ConfirmAction::UpdateAll(_)) => {
+                                let last = diag.targets.len().saturating_sub(1);
+                                app.update_cursor = match key.code {
+                                    KeyCode::Up => app.update_cursor.saturating_sub(1),
+                                    KeyCode::Down => app.update_cursor.saturating_add(1).min(last),
+                                    KeyCode::PageUp => app.update_cursor.saturating_sub(15),
+                                    KeyCode::PageDown => app.update_cursor.saturating_add(15).min(last),
+                                    KeyCode::Home => 0,
+                                    KeyCode::End => last,
+                                    _ => app.update_cursor,
+                                };
+                                app.modal = Some(modal);
+                            }
                             KeyCode::Left | KeyCode::BackTab => {
                                 let len = diag.button_labels.len();
                                 diag.selected_button = (diag.selected_button + len - 1) % len;
@@ -134,19 +150,44 @@ fn main() -> Result<()> {
                                     }
                                     ConfirmAction::UpdateAll(ref targets) => {
                                         if diag.selected_button == 0 {
-                                            let mut updated_count = 0;
-                                            for name in targets {
+                                            app.batch_progress = Some(app::BatchProgress {
+                                                rows: targets.iter().cloned().map(|name| (name, app::BatchStatus::Queued)).collect(),
+                                                active: 0,
+                                            });
+                                            for (index, name) in targets.iter().enumerate() {
                                                 let was_installed = app.local_pkgs.iter().find(|p| &p.name == name).map(|p| p.is_installed).unwrap_or(false);
-                                                if let Ok(pkg_file) = app.build_and_integrate_package(name, true, &mut terminal) {
-                                                    updated_count += 1;
-                                                    if was_installed {
-                                                        let _ = app.install_archive_via_worker(&pkg_file, &mut terminal);
-                                                    }
+                                                if let Some(batch) = &mut app.batch_progress {
+                                                    batch.active = index;
+                                                    batch.rows[index].1 = app::BatchStatus::Building;
                                                 }
+                                                let status = match app.build_and_integrate_package(name, true, &mut terminal) {
+                                                    Ok(pkg_file) if was_installed => {
+                                                        if let Some(batch) = &mut app.batch_progress {
+                                                            batch.rows[index].1 = app::BatchStatus::Installing;
+                                                        }
+                                                        match app.install_archive_via_worker(&pkg_file, &mut terminal) {
+                                                            Ok(()) => app::BatchStatus::Updated,
+                                                            Err(_) => app::BatchStatus::InstallFailed,
+                                                        }
+                                                    }
+                                                    Ok(_) => app::BatchStatus::Built,
+                                                    Err(_) => app::BatchStatus::BuildFailed,
+                                                };
+                                                app.progress = None;
+                                                if let Some(batch) = &mut app.batch_progress {
+                                                    batch.rows[index].1 = status;
+                                                }
+                                                let _ = terminal.draw(|f| ui::draw_ui(f, &app));
                                             }
+                                            let batch = app.batch_progress.take().expect("batch exists");
+                                            let success = batch.rows.iter().filter(|(_, status)| status.complete()).count();
+                                            let build_failed = batch.rows.iter().filter(|(_, status)| *status == app::BatchStatus::BuildFailed).count();
+                                            let install_failed = batch.rows.iter().filter(|(_, status)| *status == app::BatchStatus::InstallFailed).count();
                                             let _ = app.refresh_local();
                                             app.check_aur_updates();
-                                            app.modal = Some(Modal::Message(format!("Update All Complete!\n\nSuccessfully updated {} package(s).", updated_count)));
+                                            app.modal = Some(Modal::Message(format!(
+                                                "Update All Complete!\nSucceeded: {success}\nBuild failed: {build_failed}\nInstall failed: {install_failed}"
+                                            )));
                                         }
                                     }
                                 }
@@ -344,10 +385,10 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(1) => {
+                    KeyCode::F(keys::HELP) => {
                         app.modal = Some(Modal::Help);
                     }
-                    KeyCode::F(2) => {
+                    KeyCode::F(keys::ACTION) => {
                         if app.active_pane == ActivePane::Left {
                             if let Some(pkg) = app.filtered_local_pkgs().get(app.local_cursor) {
                                 let name = pkg.name.clone();
@@ -355,21 +396,6 @@ fn main() -> Result<()> {
                                     app.modal = Some(Modal::Message(format!("Rebuild Failed: {e}")));
                                 }
                             }
-                        }
-                    }
-                    KeyCode::F(3) => {
-                        app.toggle_quick_view();
-                    }
-                    KeyCode::F(4) => {
-                        if app.active_pane == ActivePane::Left {
-                            if let Err(e) = app.toggle_lock_current() {
-                                app.modal = Some(Modal::Message(format!("Lock Error: {e}")));
-                            }
-                        }
-                    }
-                    KeyCode::F(5) => {
-                        if app.active_pane == ActivePane::Left {
-                            app.prompt_update_all();
                         } else if app.active_pane == ActivePane::Right {
                             if let Some(pkg) = app.aur_results.get(app.aur_cursor) {
                                 let name = pkg.name.clone();
@@ -379,15 +405,28 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(6) => {
+                    KeyCode::F(keys::VIEW) => {
+                        app.toggle_quick_view();
+                    }
+                    KeyCode::F(keys::LOCK) => {
+                        if app.active_pane == ActivePane::Left {
+                            if let Err(e) = app.toggle_lock_current() {
+                                app.modal = Some(Modal::Message(format!("Lock Error: {e}")));
+                            }
+                        }
+                    }
+                    KeyCode::F(keys::UPGRADE) => {
+                        app.prompt_update_all();
+                    }
+                    KeyCode::F(keys::REFRESH) => {
                         app.check_aur_updates();
                     }
-                    KeyCode::F(7) => {
+                    KeyCode::F(keys::MAINTENANCE) => {
                         if app.active_pane == ActivePane::Left {
                             app.prompt_clean_cache();
                         }
                     }
-                    KeyCode::F(8) => {
+                    KeyCode::F(keys::REMOVE_OR_ABORT) => {
                         if app.active_pane == ActivePane::Left {
                             let targets: Vec<String> = if !app.local_tagged.is_empty() {
                                 app.local_tagged.iter().cloned().collect()
@@ -434,7 +473,7 @@ fn main() -> Result<()> {
                             }
                         }
                     }
-                    KeyCode::F(10) => {
+                    KeyCode::F(keys::QUIT) => {
                         app.should_quit = true;
                     }
                     KeyCode::Char(c) if c.is_alphanumeric() || matches!(c, '-' | '_' | '+' | '.' | '@') => {

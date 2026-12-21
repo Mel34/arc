@@ -27,6 +27,67 @@ pub enum Modal {
     Message(String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchStatus {
+    Queued,
+    Building,
+    Installing,
+    Built,
+    Updated,
+    BuildFailed,
+    InstallFailed,
+}
+
+impl BatchStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Queued",
+            Self::Building => "Building",
+            Self::Installing => "Installing",
+            Self::Built => "Repo updated",
+            Self::Updated => "Repo and system updated",
+            Self::BuildFailed => "Build failed/aborted",
+            Self::InstallFailed => "Install error",
+        }
+    }
+    pub fn complete(self) -> bool { matches!(self, Self::Built | Self::Updated) }
+    pub fn failed(self) -> bool { matches!(self, Self::BuildFailed | Self::InstallFailed) }
+}
+
+pub struct BatchProgress {
+    pub rows: Vec<(String, BatchStatus)>,
+    pub active: usize,
+}
+
+fn install_worker_result(exit_success: bool, done: bool, error: Option<String>) -> Result<()> {
+    if let Some(message) = error { anyhow::bail!("{message}"); }
+    if !exit_success || !done { anyhow::bail!("Installer did not report successful completion"); }
+    Ok(())
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+
+    #[test]
+    fn install_status_requires_successful_exit_and_done_event() {
+        assert!(install_worker_result(true, true, None).is_ok());
+        assert!(install_worker_result(false, true, None).is_err());
+        assert!(install_worker_result(true, false, None).is_err());
+        assert!(install_worker_result(false, false, Some("transaction failed".into())).is_err());
+    }
+
+    #[test]
+    fn batch_outcomes_distinguish_failed_and_completed_packages() {
+        assert!(BatchStatus::Built.complete());
+        assert!(BatchStatus::Updated.complete());
+        assert!(BatchStatus::BuildFailed.failed());
+        assert!(BatchStatus::InstallFailed.failed());
+        assert!(!BatchStatus::InstallFailed.complete());
+        assert!(!BatchStatus::Queued.complete());
+    }
+}
+
 pub struct App {
     pub alpm: Alpm,
     pub active_pane: ActivePane,
@@ -57,6 +118,8 @@ pub struct App {
     // Modals & Progress
     pub modal: Option<Modal>,
     pub progress: Option<ProgressState>,
+    pub update_cursor: usize,
+    pub batch_progress: Option<BatchProgress>,
     pub should_quit: bool,
 }
 
@@ -91,6 +154,8 @@ impl App {
             quick_view_scroll: 0,
             modal: None,
             progress: None,
+            update_cursor: 0,
+            batch_progress: None,
             should_quit: false,
         };
 
@@ -294,6 +359,7 @@ impl App {
             return;
         }
 
+        self.update_cursor = 0;
         self.modal = Some(Modal::Confirm(ConfirmationDialog {
             title: "Update All Packages".to_string(),
             prompt: format!("Build and update {} package(s) from AUR?", to_update.len()),
@@ -586,6 +652,8 @@ impl App {
         let stdout = child.stdout.take().unwrap();
         let reader = BufReader::new(stdout);
 
+        let mut done = false;
+        let mut worker_error = None;
         for line in reader.lines().map_while(Result::ok) {
             if let Ok(event) = serde_json::from_str::<WorkerEvent>(&line) {
                 match event {
@@ -603,17 +671,18 @@ impl App {
                         });
                         let _ = terminal.draw(|f| crate::ui::draw_ui(f, self));
                     }
-                    WorkerEvent::Done => break,
+                    WorkerEvent::Done => { done = true; break; },
                     WorkerEvent::Error { message } => {
-                        self.progress = None;
-                        anyhow::bail!("{message}");
+                        worker_error = Some(message);
+                        break;
                     }
                 }
             }
         }
 
-        let _ = child.wait()?;
+        let status = child.wait();
         self.progress = None;
+        install_worker_result(status?.success(), done, worker_error)?;
         self.refresh_local()?;
         Ok(())
     }

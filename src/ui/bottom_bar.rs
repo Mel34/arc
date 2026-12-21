@@ -1,12 +1,6 @@
+use crate::commander_ui::keys;
 use crate::app::{ActivePane, App};
-use crate::theme::*;
-use ratatui::{
-    layout::Rect,
-    style::{Modifier, Style},
-    text::{Line, Span},
-    widgets::Paragraph,
-    Frame,
-};
+use ratatui::{layout::Rect, Frame};
 
 pub fn draw_bottom_bar(f: &mut Frame, area: Rect, app: &App) {
     let f_keys = match app.active_pane {
@@ -26,39 +20,28 @@ pub fn draw_bottom_bar(f: &mut Frame, area: Rect, app: &App) {
             let lock_label = if is_locked { "Unlock" } else { "Lock" };
 
             vec![
-                ("F1", "Help"),
+                (keys::label(keys::HELP), "Help"),
                 ("Enter", enter_label),
-                ("F2", "Rebuild"),
-                ("F3", "QuickView"),
-                ("F4", lock_label),
-                ("F5", "UpdAll"),
-                ("F6", "CheckUpd"),
-                ("F7", "CleanCache"),
-                ("F8", "DelRepo"),
-                ("F10", "Quit"),
+                (keys::label(keys::ACTION), "Rebuild"),
+                (keys::label(keys::VIEW), "QuickView"),
+                (keys::label(keys::LOCK), lock_label),
+                (keys::label(keys::UPGRADE), "UpdAll"),
+                (keys::label(keys::REFRESH), "CheckUpd"),
+                (keys::label(keys::MAINTENANCE), "CleanCache"),
+                (keys::label(keys::REMOVE_OR_ABORT), "DelRepo"),
+                (keys::label(keys::QUIT), "Quit"),
             ]
         }
         ActivePane::Right => vec![
-            ("F1", "Help"),
+            (keys::label(keys::HELP), "Help"),
             ("Enter", "Build&Repo"),
-            ("F3", "QuickView"),
-            ("F10", "Quit"),
+            (keys::label(keys::ACTION), "Build&Repo"),
+            (keys::label(keys::VIEW), "QuickView"),
+            (keys::label(keys::UPGRADE), "UpdAll"),
+            (keys::label(keys::REFRESH), "CheckUpd"),
+            (keys::label(keys::QUIT), "Quit"),
         ],
     };
 
-    let mut spans = Vec::new();
-    for (key, label) in f_keys {
-        spans.push(Span::styled(
-            format!(" {} ", key),
-            Style::default().fg(NC_BLACK).bg(NC_CYAN).add_modifier(Modifier::BOLD),
-        ));
-        spans.push(Span::styled(
-            format!("{} ", label),
-            Style::default().fg(NC_BLACK).bg(NC_GRAY),
-        ));
-        spans.push(Span::raw(" "));
-    }
-
-    let p = Paragraph::new(Line::from(spans)).style(Style::default().bg(NC_GRAY));
-    f.render_widget(p, area);
+    crate::commander_ui::draw_shortcuts(f, area, &f_keys, false);
 }
