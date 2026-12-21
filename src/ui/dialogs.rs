@@ -1,9 +1,9 @@
 use crate::theme::*;
 use ratatui::{
-    layout::{Alignment, Rect},
+    layout::Alignment,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
 
@@ -34,26 +34,7 @@ pub struct ConfirmationDialog {
     pub action: ConfirmAction,
 }
 
-pub fn draw_dialog_box(f: &mut Frame, width: u16, height: u16) -> Rect {
-    let screen = f.area();
-    let w = width.min(screen.width.saturating_sub(4));
-    let h = height.min(screen.height.saturating_sub(2));
-
-    let x = (screen.width.saturating_sub(w)) / 2;
-    let y = (screen.height.saturating_sub(h)) / 2;
-
-    let shadow_rect = Rect {
-        x: (x + 2).min(screen.width - 1),
-        y: (y + 1).min(screen.height - 1),
-        width: w.min(screen.width.saturating_sub(x + 2)),
-        height: h.min(screen.height.saturating_sub(y + 1)),
-    };
-    f.render_widget(Block::default().style(Style::default().bg(NC_BLACK)), shadow_rect);
-
-    let dialog_rect = Rect { x, y, width: w, height: h };
-    f.render_widget(Clear, dialog_rect);
-    dialog_rect
-}
+pub use crate::commander_ui::draw_dialog_box;
 
 pub fn draw_confirmation_dialog(f: &mut Frame, diag: &ConfirmationDialog) {
     let height = if !diag.cascade.is_empty() { 18 } else { 14 };
@@ -136,10 +117,7 @@ pub fn draw_progress_dialog(f: &mut Frame, prog: &ProgressState) {
             Style::default().fg(NC_YELLOW).add_modifier(Modifier::BOLD),
         ));
 
-    let gauge_width = 42;
-    let filled = ((prog.percent as usize * gauge_width) / 100).min(gauge_width);
-    let empty = gauge_width - filled;
-    let bar_str = format!("[{}{}] {}%", "█".repeat(filled), "░".repeat(empty), prog.percent);
+    let bar_str = crate::commander_ui::progress_bar(prog.percent, dialog_rect.width.saturating_sub(10).min(38) as usize);
 
     let is_building = prog.title.contains("Build");
     let escape_hint = if is_building {
@@ -231,26 +209,5 @@ pub fn draw_help_dialog(f: &mut Frame) {
 }
 
 pub fn draw_message_dialog(f: &mut Frame, msg: &str) {
-    let screen = f.area();
-    let width = 64.min(screen.width.saturating_sub(4));
-    let height = 12.min(screen.height.saturating_sub(2));
-
-    let dialog_rect = draw_dialog_box(f, width, height);
-
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Double)
-        .border_style(Style::default().fg(Color::Red))
-        .style(Style::default().bg(NC_BLUE).fg(NC_WHITE))
-        .title(Span::styled(" [ Notice ] ", Style::default().fg(NC_YELLOW)));
-
-    let text = vec![
-        Line::from(""),
-        Line::from(Span::styled(msg, Style::default().fg(NC_WHITE))),
-        Line::from(""),
-        Line::from(Span::styled("[ Press ESC/Enter to close ]", Style::default().bg(NC_CYAN).fg(NC_BLACK))),
-    ];
-
-    let p = Paragraph::new(text).block(block).alignment(Alignment::Center).wrap(Wrap { trim: false });
-    f.render_widget(p, dialog_rect);
+    crate::commander_ui::draw_notice(f, "Notice", msg);
 }
